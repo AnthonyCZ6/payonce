@@ -1,4 +1,4 @@
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { afterEach, expect, test, vi } from "vitest";
 import { reconcile, type Reservation } from "../src/reconcile.js";
 import { NO_TRUST } from "./helpers.js";
@@ -6,6 +6,7 @@ import { NO_TRUST } from "./helpers.js";
 const SEQUENCE = 9_223_372_036_854_775_001n;
 const MAX_TIME = 1_798_000_060;
 const HORIZON = "https://horizon.test";
+const horizon = { url: HORIZON, networkPassphrase: Networks.TESTNET };
 
 const reservation: Reservation = {
   account: Keypair.random().publicKey(),
@@ -23,6 +24,7 @@ interface World {
   closeTime: number;
   entriesLedger: number;
   current: bigint | null;
+  horizonNetwork: string;
   horizonLedger: number;
   horizonTx: Record<string, object>;
   elderClosedAt: number | null;
@@ -35,6 +37,7 @@ const world: World = {
   closeTime: MAX_TIME + 1,
   entriesLedger: 100,
   current: SEQUENCE,
+  horizonNetwork: Networks.TESTNET,
   horizonLedger: 100,
   horizonTx: {},
   elderClosedAt: reservation.firstSentAt - 1,
@@ -54,13 +57,13 @@ function run(overrides: Partial<World> = {}, r = reservation) {
   vi.stubGlobal("fetch", async (url: string) => {
     const path = url.slice(HORIZON.length);
     const json = (body: object | undefined | null) => Response.json(body ?? {}, { status: body ? 200 : 404 });
-    if (path === "/") return json({ history_latest_ledger: w.horizonLedger, history_elder_ledger: 2 });
+    if (path === "/") return json({ network_passphrase: w.horizonNetwork, history_latest_ledger: w.horizonLedger, history_elder_ledger: 2 });
     if (path === "/ledgers/2") {
       return json(w.elderClosedAt === null ? null : { closed_at: new Date(w.elderClosedAt * 1000).toISOString() });
     }
     return json(w.horizonTx[path.replace("/transactions/", "")]);
   });
-  return reconcile(server as never, HORIZON, r);
+  return reconcile(server as never, horizon, r);
 }
 
 afterEach(() => {
@@ -90,7 +93,7 @@ test("UNKNOWN when the account does not exist", async () => {
 
 test("expired only after the last deadline, by ledger time", async () => {
   const free = SEQUENCE - 1n;
-  expect(await run({ current: free })).toEqual({ status: "NOT_INCLUDED", reason: "expired" });
+  expect(await run({ current: free })).toEqual({ status: "NOT_INCLUDED", reason: "expired", ledger: 100 });
   expect(await run({ current: free, closeTime: MAX_TIME })).toEqual({ status: "PENDING" });
   expect(await run({ current: free, closeTime: MAX_TIME - 30 })).toEqual({ status: "PENDING" });
 });
@@ -119,7 +122,7 @@ test("finds in Horizon what RPC no longer keeps", async () => {
 });
 
 test("sequence_taken only when Horizon history covers the first send", async () => {
-  expect(await run()).toEqual({ status: "NOT_INCLUDED", reason: "sequence_taken" });
+  expect(await run()).toEqual({ status: "NOT_INCLUDED", reason: "sequence_taken", ledger: 100 });
   const gap = { status: "UNKNOWN", reason: "history_gap" };
   expect(await run({ elderClosedAt: reservation.firstSentAt })).toEqual(gap);
   expect(await run({ elderClosedAt: null })).toEqual(gap);
@@ -134,7 +137,7 @@ test.each(["getTransaction", "getLedgerEntries"])("a network error in %s is thro
     getLedgerEntries: down,
     [method]: down,
   };
-  await expect(reconcile(server as never, HORIZON, reservation)).rejects.toThrow("socket hang up");
+  await expect(reconcile(server as never, horizon, reservation)).rejects.toThrow("socket hang up");
 });
 
 test.each(["/", "/transactions/h1", "/transactions/h2", "/ledgers/2"])(
@@ -148,6 +151,10 @@ test.each(["/", "/transactions/h1", "/transactions/h2", "/ledgers/2"])(
     }
   },
 );
+
+test("a Horizon of another network proves nothing", async () => {
+  await expect(run({ horizonNetwork: Networks.PUBLIC })).rejects.toThrow(/different network/);
+});
 
 test("rejects a reservation without attempts", async () => {
   await expect(run({}, { ...reservation, attempts: [] })).rejects.toThrow(/at least one attempt/);

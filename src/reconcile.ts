@@ -7,7 +7,7 @@ export type Verdict =
   | { status: "PAID"; hash: string; ledger: number }
   | { status: "FAILED"; hash: string; ledger: number; resultCode: string }
   | { status: "PENDING" }
-  | { status: "NOT_INCLUDED"; reason: "expired" | "sequence_taken" }
+  | { status: "NOT_INCLUDED"; reason: "expired" | "sequence_taken"; ledger: number }
   | { status: "UNKNOWN"; reason: "history_gap" | "account_missing" };
 
 export type FinalVerdict = Exclude<Verdict, { status: "PENDING" }>;
@@ -23,14 +23,33 @@ export interface Reservation {
   firstSentAt: number;
 }
 
-type LedgerReader = Pick<rpc.Server, "getTransaction" | "getLedgerEntries">;
+export interface Horizon {
+  url: string;
+  networkPassphrase: string;
+}
+
+type EntryReader = Pick<rpc.Server, "getLedgerEntries">;
+type LedgerReader = EntryReader & Pick<rpc.Server, "getTransaction">;
+
+/** Current sequence of an account, or null if it does not exist, and the ledger it was read at. */
+export async function readSequence(
+  server: EntryReader,
+  account: string,
+): Promise<{ ledger: number; sequence: bigint | null }> {
+  const accountId = Keypair.fromPublicKey(account).xdrAccountId();
+  const found = await server.getLedgerEntries(xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })));
+  const entry = found.entries[0]?.val;
+  if (!entry) return { ledger: found.latestLedger, sequence: null };
+  if (entry.type !== "account") throw new Error(`RPC returned a ledger entry of type ${entry.type}`);
+  return { ledger: found.latestLedger, sequence: entry.account.seqNum };
+}
 
 /**
  * Finds out what happened to an order's transactions. Network errors are thrown
  * so that the caller retries; they never become a verdict.
  * The order of the steps is what makes each conclusion valid.
  */
-export async function reconcile(server: LedgerReader, horizonUrl: string, r: Reservation): Promise<Verdict> {
+export async function reconcile(server: LedgerReader, horizon: Horizon, r: Reservation): Promise<Verdict> {
   if (r.attempts.length === 0) throw new Error("reconcile needs at least one attempt");
 
   // 1. Does RPC know any of our hashes?
@@ -49,34 +68,33 @@ export async function reconcile(server: LedgerReader, horizonUrl: string, r: Res
   }
 
   // 2. Current sequence, read at the ledger seen above or a later one.
-  const accountId = Keypair.fromPublicKey(r.account).xdrAccountId();
-  const found = await server.getLedgerEntries(xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })));
-  if (found.latestLedger < seenLedger) return { status: "PENDING" }; // Lagging replica.
-  const entry = found.entries[0]?.val;
-  if (!entry) return { status: "UNKNOWN", reason: "account_missing" };
-  if (entry.type !== "account") throw new Error(`RPC returned a ledger entry of type ${entry.type}`);
+  const { ledger, sequence } = await readSequence(server, r.account);
+  if (ledger < seenLedger) return { status: "PENDING" }; // Lagging replica.
+  if (sequence === null) return { status: "UNKNOWN", reason: "account_missing" };
 
   // 3. Sequence still free: nothing was included. Once all expired, nothing can be.
-  if (entry.account.seqNum < r.sequence) {
+  if (sequence < r.sequence) {
     const lastMaxTime = Math.max(...r.attempts.map((a) => a.maxTime));
-    return seenCloseTime > lastMaxTime ? { status: "NOT_INCLUDED", reason: "expired" } : { status: "PENDING" };
+    return seenCloseTime > lastMaxTime ? { status: "NOT_INCLUDED", reason: "expired", ledger } : { status: "PENDING" };
   }
 
   // 4. Sequence used: by one of ours? Check that Horizon has that ledger BEFORE searching.
-  const root = required(await getHorizon(`${horizonUrl}/`));
-  if (numberField(root, "history_latest_ledger") < found.latestLedger) return { status: "PENDING" };
+  const root = required(await getHorizon(`${horizon.url}/`));
+  // A Horizon of another network would never find our transactions.
+  if (root.network_passphrase !== horizon.networkPassphrase) throw new Error("Horizon is on a different network");
+  if (numberField(root, "history_latest_ledger") < ledger) return { status: "PENDING" };
   for (const { hash } of r.attempts) {
-    const tx = await getHorizon(`${horizonUrl}/transactions/${hash}`);
+    const tx = await getHorizon(`${horizon.url}/transactions/${hash}`);
     if (tx) return horizonVerdict(hash, tx);
   }
 
   // 5. None of ours. That is proof only if Horizon's history starts before the first send.
-  const elder = await getHorizon(`${horizonUrl}/ledgers/${numberField(root, "history_elder_ledger")}`);
+  const elder = await getHorizon(`${horizon.url}/ledgers/${numberField(root, "history_elder_ledger")}`);
   if (!elder) return { status: "UNKNOWN", reason: "history_gap" };
   const elderClosedAt = Date.parse(String(elder.closed_at)) / 1000;
   if (Number.isNaN(elderClosedAt)) throw new Error("Horizon returned an unreadable closed_at");
   return elderClosedAt < r.firstSentAt
-    ? { status: "NOT_INCLUDED", reason: "sequence_taken" }
+    ? { status: "NOT_INCLUDED", reason: "sequence_taken", ledger }
     : { status: "UNKNOWN", reason: "history_gap" };
 }
 

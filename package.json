@@ -7,7 +7,8 @@
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "experiment:sequence": "tsx scripts/same-sequence.ts"
+    "experiment:sequence": "tsx scripts/same-sequence.ts",
+    "demo": "tsx demo/run.ts"
   },
   "license": "MIT",
   "type": "module",

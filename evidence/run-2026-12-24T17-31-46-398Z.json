@@ -1,0 +1,165 @@
+{
+  "startedAt": "2026-12-24T17:31:46.398Z",
+  "network": "Test SDF Network ; September 2015",
+  "destination": "GCPV3HYUL36WR6MCUMNT7FO5VA5F4F7HZ3UGSVORRC3KKTDXLBODEECI",
+  "scenes": [
+    {
+      "scene": "1. Naive client, response lost",
+      "account": "GDQCXN6YMNYHJBFHY6GA4TSD3REO5SQOY5FWUSQPGD7BPXDLYIJNAFOH",
+      "orderId": "demo-1-YIJNAFOH",
+      "expectedPayments": 2,
+      "result": {
+        "reported": "one payment",
+        "hash": "7899a5bdebe71ec53163e55a1fcf43dc2d919274d422e3f00fdcd84c5d9006f2"
+      },
+      "signedTransactions": [
+        {
+          "hash": "3f904ba5dca2b7f81674f4d06a0eccf9ed2a1367adbb4501ae070df92a7f5e21",
+          "sequence": "27582155420860417"
+        },
+        {
+          "hash": "7899a5bdebe71ec53163e55a1fcf43dc2d919274d422e3f00fdcd84c5d9006f2",
+          "sequence": "27582155420860418"
+        }
+      ],
+      "payments": [
+        {
+          "hash": "3f904ba5dca2b7f81674f4d06a0eccf9ed2a1367adbb4501ae070df92a7f5e21",
+          "amount": "25.0000000",
+          "memo": "3877127b858456a31ec983db41b2913ad18d3b3c5c784613c6c27c89fa5fcdc2"
+        },
+        {
+          "hash": "7899a5bdebe71ec53163e55a1fcf43dc2d919274d422e3f00fdcd84c5d9006f2",
+          "amount": "25.0000000",
+          "memo": "3877127b858456a31ec983db41b2913ad18d3b3c5c784613c6c27c89fa5fcdc2"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "scene": "2. payOnce, response lost, 5 calls",
+      "account": "GAODC6MN7UI4JYGD3DZSC2NNIDFATAFBHLNL2O7IWOSKPR6EWFDCUZQ4",
+      "orderId": "demo-2-WFDCUZQ4",
+      "expectedPayments": 1,
+      "result": [
+        {
+          "status": "PAID",
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "ledger": 6421973
+        },
+        {
+          "status": "PAID",
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "ledger": 6421973
+        },
+        {
+          "status": "PAID",
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "ledger": 6421973
+        },
+        {
+          "status": "PAID",
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "ledger": 6421973
+        },
+        {
+          "status": "PAID",
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "ledger": 6421973
+        }
+      ],
+      "signedTransactions": [
+        {
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "sequence": "27582155420860417"
+        }
+      ],
+      "payments": [
+        {
+          "hash": "23c8dc419a6d2deb713f4e0171230cdddc59376ddc9dc70019d48a20286d7aac",
+          "amount": "25.0000000",
+          "memo": "0efe00ae369e6a4ea86be0ae1514a6837dc1787d0838fdef68cc7c8897672eea"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "scene": "3. payOnce, process killed after sending",
+      "account": "GCR7Q4ZJ2QGJAZPO5IDD2BWQFWOGTLY7GCTG4PHFBFSZKCF77JYW46LE",
+      "orderId": "demo-3-7JYW46LE",
+      "expectedPayments": 1,
+      "result": {
+        "firstProcess": "killed before reporting",
+        "recovered": [
+          {
+            "status": "PAID",
+            "hash": "a5e54b2403572585d42a9795158764929d7c5a8a24b173f3804a45c892dd778b",
+            "ledger": 6421973
+          }
+        ]
+      },
+      "signedTransactions": [
+        {
+          "hash": "a5e54b2403572585d42a9795158764929d7c5a8a24b173f3804a45c892dd778b",
+          "sequence": "27582155420860417"
+        }
+      ],
+      "payments": [
+        {
+          "hash": "a5e54b2403572585d42a9795158764929d7c5a8a24b173f3804a45c892dd778b",
+          "amount": "25.0000000",
+          "memo": "04ccfdc39cead5fabf81c30b64b867912266011fe06886e7845fde0654226edd"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "scene": "4. payOnce, first transaction never arrives",
+      "account": "GAZ52DRVZA6CLM6NNIXOWQZ6RXZYIJWHR4V67A4JQYR2P6J7D4LKMKC2",
+      "orderId": "demo-4-D4LKMKC2",
+      "expectedPayments": 1,
+      "result": {
+        "status": "PAID",
+        "hash": "fb18795d1a2a16edb9d609b6baa6035b643fbffcaf3f14b03e53b06aa83a35f4",
+        "ledger": 6421977
+      },
+      "signedTransactions": [
+        {
+          "hash": "f6349c21bbf1a6bf2442e4e2f2ec09f74e2bb08a2ba76477af561384487fcd4d",
+          "sequence": "27582155420860417"
+        },
+        {
+          "hash": "fb18795d1a2a16edb9d609b6baa6035b643fbffcaf3f14b03e53b06aa83a35f4",
+          "sequence": "27582155420860417"
+        }
+      ],
+      "payments": [
+        {
+          "hash": "fb18795d1a2a16edb9d609b6baa6035b643fbffcaf3f14b03e53b06aa83a35f4",
+          "amount": "25.0000000",
+          "memo": "61da12ad9b295afdc7beec400a07b3016000b06dc826f11fe7614ee17bfb2008"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "scene": "5. payOnce, sequence used by another system",
+      "account": "GADTOWODSPJQL4SCCM2GMXELXL4YY4CLOXZITNDKIKU3BIBO3R4DHMNP",
+      "orderId": "demo-5-3R4DHMNP",
+      "expectedPayments": 0,
+      "result": {
+        "status": "NOT_INCLUDED",
+        "reason": "sequence_taken",
+        "lastError": "fetch failed"
+      },
+      "signedTransactions": [
+        {
+          "hash": "3941fe812113992f1c9531b5452d3b493dad43e299c95f411a80c137da304369",
+          "sequence": "27582155420860417"
+        }
+      ],
+      "payments": [],
+      "passed": true
+    }
+  ]
+}

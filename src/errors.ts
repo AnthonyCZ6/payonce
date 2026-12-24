@@ -15,3 +15,12 @@ export class AccountBusyError extends Error {
     super(`Account ${account} has another unresolved order`);
   }
 }
+
+/** The paying account does not exist on the network. Nothing was signed or sent for the order. */
+export class AccountNotFoundError extends Error {
+  override readonly name = "AccountNotFoundError";
+
+  constructor(readonly account: string) {
+    super(`Account ${account} does not exist on the network. Fund it and call again with the same orderId`);
+  }
+}

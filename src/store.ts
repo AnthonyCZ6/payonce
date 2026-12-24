@@ -62,6 +62,7 @@ export interface StoredOrder extends ValidOrder {
   reason: string | null;
   resultCode: string | null;
   finalHash: string | null;
+  /** Ledger that proved the result. Kept when the order is reopened. */
   finalLedger: number | null;
 }
 
@@ -74,6 +75,12 @@ export interface NewAttempt extends SignedPayment {
 export interface StoredAttempt extends NewAttempt {
   sentCount: number;
   lastError: string | null;
+}
+
+/** What a verdict was computed from. The order may have moved on since then. */
+export interface VerdictBasis {
+  sequence: bigint | null;
+  attempts: number;
 }
 
 export type Claim = { kind: "claimed"; order: StoredOrder } | { kind: "busy"; openOrderId: string };
@@ -120,17 +127,16 @@ export class Store {
     });
   }
 
-  /** Reserves a sequence unless the order already has one. Returns the one in force. */
-  reserveSequence(orderId: string, sequence: bigint, now: number): bigint {
+  /** Reserves a sequence unless the order already has one. Returns the one in force, or null if it is not open. */
+  reserveSequence(orderId: string, sequence: bigint, now: number): bigint | null {
     return this.#transaction(() => {
       this.#db
         .prepare(
           "UPDATE orders SET sequence = ?, updated_at = ? WHERE order_id = ? AND status = 'OPEN' AND sequence IS NULL",
         )
         .run(sequence.toString(), now, orderId);
-      const active = this.#require(orderId).sequence;
-      if (active === null) throw new Error(`Order "${orderId}" is not open`);
-      return active;
+      const order = this.#require(orderId);
+      return order.status === "OPEN" ? order.sequence : null;
     });
   }
 
@@ -166,26 +172,27 @@ export class Store {
 
   /**
    * Closes an open order. Returns false, changing nothing, if it is no longer open or
-   * the verdict did not consider every attempt of the active sequence.
+   * the verdict was not about its active sequence and every attempt signed with it.
    */
-  finish(orderId: string, verdict: FinalVerdict, knownAttempts: number, now: number): boolean {
+  finish(orderId: string, verdict: FinalVerdict, basis: VerdictBasis, now: number): boolean {
     const included = verdict.status === "PAID" || verdict.status === "FAILED";
     const { changes } = this.#db
       .prepare(
         `UPDATE orders SET status = ?, reason = ?, result_code = ?, final_hash = ?, final_ledger = ?,
            sequence = CASE WHEN ? THEN NULL ELSE sequence END, updated_at = ?
-         WHERE order_id = ? AND status = 'OPEN' AND ${ACTIVE_ATTEMPTS} = ?`,
+         WHERE order_id = ? AND status = 'OPEN' AND sequence IS ? AND ${ACTIVE_ATTEMPTS} = ?`,
       )
       .run(
         verdict.status,
         included ? null : verdict.reason,
         verdict.status === "FAILED" ? verdict.resultCode : null,
         included ? verdict.hash : null,
-        included ? verdict.ledger : null,
+        verdict.status === "UNKNOWN" ? null : verdict.ledger,
         verdict.status === "NOT_INCLUDED" ? 1 : 0,
         now,
         orderId,
-        knownAttempts,
+        basis.sequence?.toString() ?? null,
+        basis.attempts,
       );
     return changes === 1;
   }
@@ -200,6 +207,20 @@ export class Store {
       .prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE account = ? AND status = 'OPEN'`)
       .all(account)
       .map(toOrder);
+  }
+
+  /** Latest ledger that settled an order of the account. Older readings of its sequence are stale. */
+  settledLedger(account: string): number {
+    const row = this.#db.prepare("SELECT max(final_ledger) AS ledger FROM orders WHERE account = ?").get(account);
+    return Number(row?.ledger ?? 0);
+  }
+
+  /** Error of the order's most recent send, if it failed. */
+  lastError(orderId: string): string | null {
+    const row = this.#db
+      .prepare("SELECT last_error AS error FROM attempts WHERE order_id = ? ORDER BY rowid DESC LIMIT 1")
+      .get(orderId);
+    return (row?.error as string | null | undefined) ?? null;
   }
 
   /** Oldest first. */

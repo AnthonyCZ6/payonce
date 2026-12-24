@@ -118,8 +118,8 @@ test("a paid order is final and frees the account", () => {
   const signed = attempt();
   store.addAttempt(signed, 0);
 
-  expect(store.finish("invoice-1042", { status: "PAID", hash: signed.hash, ledger: 9 }, 1, NOW)).toBe(true);
-  expect(store.finish("invoice-1042", { status: "UNKNOWN", reason: "history_gap" }, 1, NOW)).toBe(false);
+  expect(store.finish("invoice-1042", { status: "PAID", hash: signed.hash, ledger: 9 }, { sequence: SEQUENCE, attempts: 1 }, NOW)).toBe(true);
+  expect(store.finish("invoice-1042", { status: "UNKNOWN", reason: "history_gap" }, { sequence: SEQUENCE, attempts: 1 }, NOW)).toBe(false);
   expect(store.claim(ACCOUNT, order(), NOW)).toMatchObject({
     kind: "claimed",
     order: { status: "PAID", finalHash: signed.hash, finalLedger: 9 },
@@ -130,7 +130,7 @@ test("a paid order is final and frees the account", () => {
 test("a failed order keeps its result code", () => {
   const store = open();
   store.claim(ACCOUNT, order(), NOW);
-  store.finish("invoice-1042", { status: "FAILED", hash: "ab", ledger: 9, resultCode: "paymentNoTrust" }, 0, NOW);
+  store.finish("invoice-1042", { status: "FAILED", hash: "ab", ledger: 9, resultCode: "paymentNoTrust" }, { sequence: null, attempts: 0 }, NOW);
   expect(store.get("invoice-1042")).toMatchObject({ status: "FAILED", resultCode: "paymentNoTrust", finalHash: "ab" });
 });
 
@@ -140,8 +140,24 @@ test("a verdict that missed a newer attempt cannot close the order", () => {
   store.reserveSequence("invoice-1042", SEQUENCE, NOW);
   store.addAttempt(attempt(NOW + 60), 0);
   store.addAttempt(attempt(NOW + 120), 1);
-  expect(store.finish("invoice-1042", { status: "NOT_INCLUDED", reason: "expired" }, 1, NOW)).toBe(false);
+  expect(store.finish("invoice-1042", { status: "NOT_INCLUDED", reason: "expired", ledger: 7 }, { sequence: SEQUENCE, attempts: 1 }, NOW)).toBe(false);
   expect(store.get("invoice-1042")?.status).toBe("OPEN");
+});
+
+test("a late verdict about an earlier sequence cannot close a reopened order", () => {
+  const [a, b] = [open(), open()];
+  const verdict = { status: "NOT_INCLUDED", reason: "sequence_taken", ledger: 7 } as const;
+  const basis = { sequence: SEQUENCE, attempts: 1 };
+  a.claim(ACCOUNT, order(), NOW);
+  a.reserveSequence("invoice-1042", SEQUENCE, NOW);
+  a.addAttempt(attempt(), 0);
+  expect(b.finish("invoice-1042", verdict, basis, NOW)).toBe(true);
+  b.claim(ACCOUNT, order(), NOW);
+  b.reserveSequence("invoice-1042", SEQUENCE + 1n, NOW);
+  expect(b.addAttempt({ ...attempt(NOW + 90), sequence: SEQUENCE + 1n }, 0)).toBe(true);
+
+  expect(a.finish("invoice-1042", verdict, basis, NOW)).toBe(false);
+  expect(a.get("invoice-1042")).toMatchObject({ status: "OPEN", sequence: SEQUENCE + 1n });
 });
 
 test("a not-included order releases its sequence and can be reopened", () => {
@@ -149,16 +165,32 @@ test("a not-included order releases its sequence and can be reopened", () => {
   store.claim(ACCOUNT, order(), NOW);
   store.reserveSequence("invoice-1042", SEQUENCE, NOW);
   store.addAttempt(attempt(), 0);
-  store.finish("invoice-1042", { status: "NOT_INCLUDED", reason: "expired" }, 1, NOW);
+  store.finish("invoice-1042", { status: "NOT_INCLUDED", reason: "expired", ledger: 7 }, { sequence: SEQUENCE, attempts: 1 }, NOW);
   expect(store.get("invoice-1042")).toMatchObject({ status: "NOT_INCLUDED", reason: "expired", sequence: null });
 
   expect(store.claim(ACCOUNT, order({ orderId: "second" }), NOW).kind).toBe("claimed");
   expect(store.claim(ACCOUNT, order(), NOW)).toEqual({ kind: "busy", openOrderId: "second" });
-  store.finish("second", { status: "NOT_INCLUDED", reason: "expired" }, 0, NOW);
+  store.finish("second", { status: "NOT_INCLUDED", reason: "expired", ledger: 7 }, { sequence: null, attempts: 0 }, NOW);
   expect(store.claim(ACCOUNT, order(), NOW)).toMatchObject({
     kind: "claimed",
     order: { status: "OPEN", reason: null, sequence: null },
   });
+});
+
+test("remembers the latest ledger that settled an order, also after reopening it", () => {
+  const store = open();
+  expect(store.settledLedger(ACCOUNT)).toBe(0);
+  store.claim(ACCOUNT, order(), NOW);
+  store.finish("invoice-1042", { status: "NOT_INCLUDED", reason: "expired", ledger: 7 }, { sequence: null, attempts: 0 }, NOW);
+  store.claim(ACCOUNT, order(), NOW);
+  expect(store.settledLedger(ACCOUNT)).toBe(7);
+});
+
+test("does not reserve a sequence for a settled order", () => {
+  const store = open();
+  store.claim(ACCOUNT, order(), NOW);
+  store.finish("invoice-1042", { status: "PAID", hash: "ab", ledger: 9 }, { sequence: null, attempts: 0 }, NOW);
+  expect(store.reserveSequence("invoice-1042", SEQUENCE, NOW)).toBeNull();
 });
 
 test("the secret key never reaches the database files", () => {
