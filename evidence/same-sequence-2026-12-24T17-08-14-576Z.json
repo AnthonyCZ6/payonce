@@ -1,0 +1,131 @@
+{
+  "startedAt": "2026-12-24T17:08:14.576Z",
+  "network": "Test SDF Network ; September 2015",
+  "receiver": "GDF5QMHHZ35B3JQJBULR4NMAWMAFHGK2I6KAMFGJIRCHHQ2XIXNIHN3N",
+  "cases": [
+    {
+      "name": "A: two valid transactions",
+      "account": "GB2USXJZEUMFZDSBKCZHV2SP6YTAJOTDF7TCFQVDBQDZJQJV6IEEIPXD",
+      "sequence": "27580948535050241",
+      "transactions": [
+        {
+          "label": "first",
+          "hash": "008eb4eb03b257b992e543aac2eb7be6abbe7819a5e53fd1e503579d170c9a44",
+          "amount": "1",
+          "maxTime": 1798132199,
+          "outcomes": [
+            "sent: PENDING",
+            "final: SUCCESS in ledger 6421691"
+          ],
+          "horizon": "successful"
+        },
+        {
+          "label": "second",
+          "hash": "3fe2a7cff2cfd9fd3c1a54fd9a4142e514656a432f6eed45240171ccd4b09fbc",
+          "amount": "2",
+          "maxTime": 1798132199,
+          "outcomes": [
+            "sent while first was in flight: TRY_AGAIN_LATER",
+            "sent after first was included: ERROR txBadSeq"
+          ],
+          "horizon": "not found"
+        }
+      ],
+      "paymentsOnNetwork": 1,
+      "passed": true
+    },
+    {
+      "name": "B: expired, then replaced",
+      "account": "GC6QYKBWWHVX54CE7HFPASRRQSEMUE6NF4WFRLWXXFCN4YTBFHTX3YUC",
+      "sequence": "27580948535050241",
+      "transactions": [
+        {
+          "label": "replacement",
+          "hash": "bbf8f4f3c79e2071314b01ba0f349440cea3fd34481786099c05519b97190bf5",
+          "amount": "2",
+          "maxTime": 1798132209,
+          "outcomes": [
+            "sent: PENDING",
+            "final: SUCCESS in ledger 6421693"
+          ],
+          "horizon": "successful"
+        },
+        {
+          "label": "expired",
+          "hash": "ca4083be96c59c57198a58174ddec1534737e6c1236bd36862ae3871bc9a5a19",
+          "amount": "1",
+          "maxTime": 1798132115,
+          "outcomes": [
+            "sent after expiry, sequence still free: ERROR txTooLate",
+            "sent after replacement was included: ERROR txTooLate"
+          ],
+          "horizon": "not found"
+        }
+      ],
+      "paymentsOnNetwork": 1,
+      "passed": true
+    },
+    {
+      "name": "A: two valid transactions",
+      "account": "GCEOGTKMPMNE63V4IAONDN2CRIDHPYCOPR5ZC6YPNMWAOAMDJFE5FQK7",
+      "sequence": "27580948535050241",
+      "transactions": [
+        {
+          "label": "first",
+          "hash": "3e3f43adc19396158af9965a8e66279b31430736a40ce5cd0c58929304fcf824",
+          "amount": "1",
+          "maxTime": 1798132199,
+          "outcomes": [
+            "sent: PENDING",
+            "final: SUCCESS in ledger 6421691"
+          ],
+          "horizon": "successful"
+        },
+        {
+          "label": "second",
+          "hash": "90dc26d748a7beac7eee829ecae373a5d2df93689f92211f7959105e48c078e1",
+          "amount": "2",
+          "maxTime": 1798132199,
+          "outcomes": [
+            "sent while first was in flight: TRY_AGAIN_LATER",
+            "sent after first was included: ERROR txBadSeq"
+          ],
+          "horizon": "not found"
+        }
+      ],
+      "paymentsOnNetwork": 1,
+      "passed": true
+    },
+    {
+      "name": "B: expired, then replaced",
+      "account": "GBQD4C64IH33OOPNGE4RTF2ZR4JWIVNI2ZAFQKELDOIAJSEQG4YXTHIS",
+      "sequence": "27580948535050241",
+      "transactions": [
+        {
+          "label": "replacement",
+          "hash": "c74d87d371fe0972c148098c7657562dde55a02a5ee3e2664349c10dfb3dbdbf",
+          "amount": "2",
+          "maxTime": 1798132209,
+          "outcomes": [
+            "sent: PENDING",
+            "final: SUCCESS in ledger 6421693"
+          ],
+          "horizon": "successful"
+        },
+        {
+          "label": "expired",
+          "hash": "73255944ae3dc7d1b024c99f96e30c98d39e9e402472c736a3dff7f7694b98bc",
+          "amount": "1",
+          "maxTime": 1798132115,
+          "outcomes": [
+            "sent after expiry, sequence still free: ERROR txTooLate",
+            "sent after replacement was included: ERROR txTooLate"
+          ],
+          "horizon": "not found"
+        }
+      ],
+      "paymentsOnNetwork": 1,
+      "passed": true
+    }
+  ]
+}
